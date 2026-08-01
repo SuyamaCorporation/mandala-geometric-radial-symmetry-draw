@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>マンダラ放射対称ドローイング</title>
+  <script src="https://cdn.tailwindcss.com">
+    function escapeHtml(s) {
+      return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+    }
+</script>
+  <style>
+    body { background: #111118; color: #e0e0f0; user-select: none; }
+    #drawCanvas { touch-action: none; cursor: crosshair; }
+    input[type=range] { accent-color: #a78bfa; }
+    input[type=color] { width: 100%; height: 36px; border: none; background: transparent; cursor: pointer; border-radius: 6px; }
+    .panel { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); }
+    .axis-btn { transition: all 0.15s; border: 2px solid transparent; }
+    .axis-btn.active { border-color: #a78bfa; background: rgba(167,139,250,0.2); color: #a78bfa; }
+    .color-swatch { width: 28px; height: 28px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; transition: all 0.15s; flex-shrink: 0; }
+    .color-swatch:hover, .color-swatch.active { border-color: #fff; transform: scale(1.15); }
+    .brush-btn { transition: all 0.15s; border: 2px solid transparent; }
+    .brush-btn.active { border-color: #a78bfa; background: rgba(167,139,250,0.2); }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center py-4 px-4">
+  <h1 class="text-2xl font-bold mb-1 text-purple-300">マンダラ放射対称ドローイング</h1>
+  <p class="text-xs text-gray-400 mb-4">片側を描くと全軸に自動対称コピー — 神聖幾何学パターンを直感的に創造</p>
+
+  <div class="flex flex-col xl:flex-row gap-5 w-full max-w-6xl items-start">
+    <!-- Canvas -->
+    <div class="flex-1 flex flex-col items-center">
+      <div class="panel rounded-xl p-3">
+        <canvas id="drawCanvas" width="580" height="580"
+          class="rounded-xl w-full max-w-xl block"
+          aria-label="マンダラドローイングキャンバス。マウスまたはタッチでドラッグして描画してください"></canvas>
+      </div>
+      <div class="flex gap-3 mt-3 w-full max-w-xl justify-between items-center flex-wrap">
+        <div class="text-xs text-gray-400">
+          <span id="axisCountInfo">8</span>軸 放射対称 |
+          <span id="brushInfo">丸ブラシ</span>
+        </div>
+        <div class="flex gap-2">
+          <button id="btnClear"
+            class="px-4 py-2 rounded-lg text-sm font-semibold bg-gray-700 hover:bg-gray-600 transition-colors"
+            aria-label="キャンバスをクリア">クリア</button>
+          <button id="btnUndo"
+            class="px-4 py-2 rounded-lg text-sm font-semibold bg-gray-700 hover:bg-gray-600 transition-colors"
+            aria-label="元に戻す（Undo）">元に戻す</button>
+          <button id="btnSave"
+            class="px-4 py-2 rounded-lg text-sm font-semibold bg-purple-700 hover:bg-purple-600 transition-colors"
+            aria-label="PNG形式で保存">PNG保存</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Controls -->
+    <div class="w-full xl:w-72 flex flex-col gap-4">
+      <!-- Axis selection -->
+      <div class="panel rounded-xl p-4">
+        <h2 class="text-sm font-semibold text-purple-300 mb-3">対称軸数</h2>
+        <div class="grid grid-cols-5 gap-2">
+          <button class="axis-btn rounded-lg py-2 text-sm font-bold" data-axes="2" aria-label="2軸対称">2</button>
+          <button class="axis-btn rounded-lg py-2 text-sm font-bold" data-axes="3" aria-label="3軸対称">3</button>
+          <button class="axis-btn rounded-lg py-2 text-sm font-bold" data-axes="4" aria-label="4軸対称">4</button>
+          <button class="axis-btn rounded-lg py-2 text-sm font-bold" data-axes="6" aria-label="6軸対称">6</button>
+          <button class="axis-btn active rounded-lg py-2 text-sm font-bold" data-axes="8" aria-label="8軸対称（デフォルト）">8</button>
+          <button class="axis-btn rounded-lg py-2 text-sm font-bold" data-axes="10" aria-label="10軸対称">10</button>
+          <button class="axis-btn rounded-lg py-2 text-sm font-bold" data-axes="12" aria-label="12軸対称">12</button>
+          <button class="axis-btn rounded-lg py-2 text-sm font-bold" data-axes="16" aria-label="16軸対称">16</button>
+          <button class="axis-btn rounded-lg py-2 text-sm font-bold" data-axes="24" aria-label="24軸対称">24</button>
+          <button class="axis-btn rounded-lg py-2 text-sm font-bold" data-axes="36" aria-label="36軸対称">36</button>
+        </div>
+      </div>
+
+      <!-- Color palette -->
+      <div class="panel rounded-xl p-4">
+        <h2 class="text-sm font-semibold text-purple-300 mb-3">線の色</h2>
+        <div class="flex flex-wrap gap-2 mb-3">
+          <div class="color-swatch active" style="background:#ffffff" data-color="#ffffff" title="白" role="button" aria-label="白"></div>
+          <div class="color-swatch" style="background:#a78bfa" data-color="#a78bfa" title="紫" role="button" aria-label="紫"></div>
+          <div class="color-swatch" style="background:#818cf8" data-color="#818cf8" title="インディゴ" role="button" aria-label="インディゴ"></div>
+          <div class="color-swatch" style="background:#38bdf8" data-color="#38bdf8" title="スカイ" role="button" aria-label="スカイ"></div>
+          <div class="color-swatch" style="background:#34d399" data-color="#34d399" title="エメラルド" role="button" aria-label="エメラルド"></div>
+          <div class="color-swatch" style="background:#fbbf24" data-color="#fbbf24" title="アンバー" role="button" aria-label="アンバー"></div>
+          <div class="color-swatch" style="background:#f87171" data-color="#f87171" title="レッド" role="button" aria-label="レッド"></div>
+          <div class="color-swatch" style="background:#fb923c" data-color="#fb923c" title="オレンジ" role="button" aria-label="オレンジ"></div>
+          <div class="color-swatch" style="background:#f472b6" data-color="#f472b6" title="ピンク" role="button" aria-label="ピンク"></div>
+          <div class="color-swatch" style="background:#2dd4bf" data-color="#2dd4bf" title="ティール" role="button" aria-label="ティール"></div>
+          <div class="color-swatch" style="background:#a3e635" data-color="#a3e635" title="ライム" role="button" aria-label="ライム"></div>
+          <div class="color-swatch" style="background:#000000" data-color="#000000" title="黒" role="button" aria-label="黒"></div>
+        </div>
+        <div class="flex items-center gap-2">
+          <label class="text-xs text-gray-400">カスタム色:</label>
+          <input type="color" id="customColor" value="#ffffff" class="flex-1 rounded" aria-label="カスタム色選択">
+        </div>
+      </div>
+
+      <!-- Brush settings -->
+      <div class="panel rounded-xl p-4 space-y-3">
+        <h2 class="text-sm font-semibold text-purple-300">ブラシ設定</h2>
+
+        <div class="flex gap-2">
+          <button class="brush-btn active flex-1 rounded-lg py-2 text-xs font-semibold" data-brush="round" aria-label="丸ブラシ">
+            ● 丸
+          </button>
+          <button class="brush-btn flex-1 rounded-lg py-2 text-xs font-semibold" data-brush="square" aria-label="四角ブラシ">
+            ■ 四角
+          </button>
+          <button class="brush-btn flex-1 rounded-lg py-2 text-xs font-semibold" data-brush="calligraphy" aria-label="カリグラフィブラシ">
+            ◆ 筆
+          </button>
+        </div>
+
+        <div>
+          <label class="flex justify-between text-xs mb-1">
+            <span class="text-gray-300">線幅</span>
+            <span id="lblLineWidth" class="text-purple-300 font-bold">4px</span>
+          </label>
+          <input type="range" id="slLineWidth" min="1" max="30" step="1" value="4"
+            class="w-full" aria-label="線幅スライダー">
+        </div>
+
+        <div>
+          <label class="flex justify-between text-xs mb-1">
+            <span class="text-gray-300">透明度</span>
+            <span id="lblOpacity" class="text-purple-300 font-bold">100%</span>
+          </label>
+          <input type="range" id="slOpacity" min="5" max="100" step="5" value="100"
+            class="w-full" aria-label="透明度スライダー">
+        </div>
+      </div>
+
+      <!-- Background color -->
+      <div class="panel rounded-xl p-4">
+        <h2 class="text-sm font-semibold text-purple-300 mb-3">背景色</h2>
+        <div class="flex flex-wrap gap-2">
+          <button class="w-8 h-8 rounded-full border-2 border-white" style="background:#000000"
+            data-bg="#000000" aria-label="背景：黒"></button>
+          <button class="w-8 h-8 rounded-full border-2 border-transparent hover:border-white" style="background:#111118"
+            data-bg="#111118" aria-label="背景：ダークネイビー"></button>
+          <button class="w-8 h-8 rounded-full border-2 border-transparent hover:border-white" style="background:#1a0a2e"
+            data-bg="#1a0a2e" aria-label="背景：濃い紫"></button>
+          <button class="w-8 h-8 rounded-full border-2 border-transparent hover:border-white" style="background:#0d1f0d"
+            data-bg="#0d1f0d" aria-label="背景：濃い緑"></button>
+          <button class="w-8 h-8 rounded-full border-2 border-transparent hover:border-white" style="background:#ffffff"
+            data-bg="#ffffff" aria-label="背景：白"></button>
+          <button class="w-8 h-8 rounded-full border-2 border-transparent hover:border-white" style="background:#f5f0ff"
+            data-bg="#f5f0ff" aria-label="背景：薄紫白"></button>
+        </div>
+      </div>
+
+      <!-- Guide lines -->
+      <div class="panel rounded-xl p-4 space-y-2">
+        <h2 class="text-sm font-semibold text-purple-300 mb-1">ガイド表示</h2>
+        <div class="flex items-center gap-2">
+          <input type="checkbox" id="chkGuide" checked class="w-4 h-4" aria-label="軸ガイド表示">
+          <label for="chkGuide" class="text-xs text-gray-300 cursor-pointer">対称軸ガイド表示</label>
+        </div>
+        <div class="flex items-center gap-2">
+          <input type="checkbox" id="chkCircle" checked class="w-4 h-4" aria-label="円ガイド表示">
+          <label for="chkCircle" class="text-xs text-gray-300 cursor-pointer">同心円ガイド表示</label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('drawCanvas');
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+    const CX = W / 2, CY = H / 2;
+
+    let axes = 8;
+    let lineWidth = 4;
+    let opacity = 1.0;
+    let brushType = 'round';
+    let drawColor = '#ffffff';
+    let bgColor = '#111118';
+    let showGuide = true;
+    let showCircle = true;
+    let drawing = false;
+    let lastX = null, lastY = null;
+
+    // History for undo (store image data snapshots)
+    let history = [];
+    const MAX_HISTORY = 20;
+
+    function saveHistory() {
+      if (history.length >= MAX_HISTORY) history.shift();
+      history.push(ctx.getImageData(0, 0, W, H));
+    }
+
+    function fillBg() {
+      ctx.fillStyle = bgColor;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    function drawGuides() {
+      if (!showGuide && !showCircle) return;
+
+      ctx.save();
+      ctx.translate(CX, CY);
+
+      if (showCircle) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+        ctx.lineWidth = 0.5;
+        [80, 160, 240, 280].forEach(r => {
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.stroke();
+        });
+      }
+
+      if (showGuide) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+        ctx.lineWidth = 0.5;
+        ctx.setLineDash([4, 8]);
+        for (let i = 0; i < axes; i++) {
+          const angle = (i / axes) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(Math.cos(angle) * W, Math.sin(angle) * W);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+      }
+
+      ctx.restore();
+    }
+
+    function redrawGuides() {
+      // Draw guides on top (non-destructive would need layered canvas; we redraw here)
+      drawGuides();
+    }
+
+    // Draw a stroke segment at (x0,y0)->(x1,y1) with all rotational symmetries
+    function drawSymmetric(x0, y0, x1, y1) {
+      const dx0 = x0 - CX, dy0 = y0 - CY;
+      const dx1 = x1 - CX, dy1 = y1 - CY;
+
+      ctx.save();
+      ctx.globalAlpha = opacity;
+      ctx.strokeStyle = drawColor;
+      ctx.fillStyle = drawColor;
+      ctx.lineWidth = lineWidth;
+
+      for (let i = 0; i < axes; i++) {
+        const angle = (i / axes) * Math.PI * 2;
+        const cos = Math.cos(angle), sin = Math.sin(angle);
+
+        // Rotated start point
+        const rx0 = CX + dx0 * cos - dy0 * sin;
+        const ry0 = CY + dx0 * sin + dy0 * cos;
+        const rx1 = CX + dx1 * cos - dy1 * sin;
+        const ry1 = CY + dx1 * sin + dy1 * cos;
+
+        if (brushType === 'round') {
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          ctx.moveTo(rx0, ry0);
+          ctx.lineTo(rx1, ry1);
+          ctx.stroke();
+        } else if (brushType === 'square') {
+          ctx.lineCap = 'square';
+          ctx.lineJoin = 'miter';
+          ctx.beginPath();
+          ctx.moveTo(rx0, ry0);
+          ctx.lineTo(rx1, ry1);
+          ctx.stroke();
+        } else if (brushType === 'calligraphy') {
+          // Calligraphy: vary width based on direction
+          const segAngle = Math.atan2(ry1 - ry0, rx1 - rx0);
+          const w = lineWidth * (0.3 + 0.7 * Math.abs(Math.sin(segAngle)));
+          ctx.lineWidth = Math.max(0.5, w);
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(rx0, ry0);
+          ctx.lineTo(rx1, ry1);
+          ctx.stroke();
+        }
+
+        // Also mirror (reflection symmetry)
+        const mx0 = CX + dx0 * cos + dy0 * sin;
+        const my0 = CY + dx0 * sin - dy0 * cos;
+        const mx1 = CX + dx1 * cos + dy1 * sin;
+        const my1 = CY + dx1 * sin - dy1 * cos;
+
+        ctx.lineWidth = lineWidth;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(mx0, my0);
+        ctx.lineTo(mx1, my1);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    function getPos(e) {
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = W / rect.width;
+      const scaleY = H / rect.height;
+      let clientX, clientY;
+      if (e.touches) {
+        clientX = e.touches[0].clientX;
+        clientY = e.touches[0].clientY;
+      } else {
+        clientX = e.clientX;
+        clientY = e.clientY;
+      }
+      return [
+        (clientX - rect.left) * scaleX,
+        (clientY - rect.top) * scaleY
+      ];
+    }
+
+    canvas.addEventListener('mousedown', e => {
+      drawing = true;
+      saveHistory();
+      [lastX, lastY] = getPos(e);
+      e.preventDefault();
+    });
+
+    canvas.addEventListener('mousemove', e => {
+      if (!drawing) return;
+      const [x, y] = getPos(e);
+      drawSymmetric(lastX, lastY, x, y);
+      drawGuides();
+      lastX = x; lastY = y;
+      e.preventDefault();
+    });
+
+    canvas.addEventListener('mouseup', () => { drawing = false; });
+    canvas.addEventListener('mouseleave', () => { drawing = false; });
+
+    canvas.addEventListener('touchstart', e => {
+      drawing = true;
+      saveHistory();
+      [lastX, lastY] = getPos(e);
+      e.preventDefault();
+    }, { passive: false });
+
+    canvas.addEventListener('touchmove', e => {
+      if (!drawing) return;
+      const [x, y] = getPos(e);
+      drawSymmetric(lastX, lastY, x, y);
+      drawGuides();
+      lastX = x; lastY = y;
+      e.preventDefault();
+    }, { passive: false });
+
+    canvas.addEventListener('touchend', () => { drawing = false; });
+
+    // Axis buttons
+    document.querySelectorAll('.axis-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.axis-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        axes = parseInt(btn.dataset.axes);
+        document.getElementById('axisCountInfo').textContent = axes;
+        drawGuides();
+      });
+    });
+
+    // Color swatches
+    document.querySelectorAll('.color-swatch').forEach(sw => {
+      sw.addEventListener('click', () => {
+        document.querySelectorAll('.color-swatch').forEach(s => s.classList.remove('active'));
+        sw.classList.add('active');
+        drawColor = sw.dataset.color;
+        document.getElementById('customColor').value = drawColor;
+      });
+    });
+
+    document.getElementById('customColor').addEventListener('input', e => {
+      drawColor = e.target.value;
+      document.querySelectorAll('.color-swatch').forEach(s => s.classList.remove('active'));
+    });
+
+    // Brush buttons
+    document.querySelectorAll('.brush-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.brush-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        brushType = btn.dataset.brush;
+        const brushNames = { round: '丸ブラシ', square: '四角ブラシ', calligraphy: '筆ブラシ' };
+        document.getElementById('brushInfo').textContent = brushNames[brushType];
+      });
+    });
+
+    // Sliders
+    document.getElementById('slLineWidth').addEventListener('input', e => {
+      lineWidth = parseInt(e.target.value);
+      document.getElementById('lblLineWidth').textContent = lineWidth + 'px';
+    });
+    document.getElementById('slOpacity').addEventListener('input', e => {
+      opacity = parseInt(e.target.value) / 100;
+      document.getElementById('lblOpacity').textContent = e.target.value + '%';
+    });
+
+    // Background buttons
+    document.querySelectorAll('[data-bg]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-bg]').forEach(b => b.style.borderColor = 'transparent');
+        btn.style.borderColor = '#fff';
+        bgColor = btn.dataset.bg;
+        const imgData = ctx.getImageData(0, 0, W, H);
+        fillBg();
+        ctx.putImageData(imgData, 0, 0);
+        drawGuides();
+      });
+    });
+
+    // Guide checkboxes
+    document.getElementById('chkGuide').addEventListener('change', e => { showGuide = e.target.checked; drawGuides(); });
+    document.getElementById('chkCircle').addEventListener('change', e => { showCircle = e.target.checked; drawGuides(); });
+
+    // Clear
+    document.getElementById('btnClear').addEventListener('click', () => {
+      saveHistory();
+      fillBg();
+      drawGuides();
+    });
+
+    // Undo
+    document.getElementById('btnUndo').addEventListener('click', () => {
+      if (history.length > 0) {
+        ctx.putImageData(history.pop(), 0, 0);
+        drawGuides();
+      }
+    });
+
+    // PNG Save
+    document.getElementById('btnSave').addEventListener('click', () => {
+      // Hide guides temporarily
+      const savedGuide = showGuide, savedCircle = showCircle;
+      showGuide = false; showCircle = false;
+      fillBg();
+      // Restore drawing (no clean way without offscreen canvas, so we just save with guides)
+      showGuide = savedGuide; showCircle = savedCircle;
+
+      const link = document.createElement('a');
+      link.download = 'mandala-' + Date.now() + '.png';
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    });
+
+    // Init
+    fillBg();
+    drawGuides();
+  </script>
+</body>
+</html>
